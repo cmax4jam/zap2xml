@@ -8,12 +8,19 @@ on:
       - reopened
       - synchronize
 
+permissions: {}
+
 jobs:
   pr_lint:
     name: Lint pull request title
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
     steps:
-      - name: Lint pull request title
-        uses: jef/conventional-commits-pr-action@v1
+      - name: Check for a Conventional Commits title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?!?: .+'
+          if [[ ! $TITLE =~ $pattern ]]; then
+            echo "::error::Title must follow https://www.conventionalcommits.org, e.g. 'fix: handle empty lineup'"
+            exit 1
+          fi
