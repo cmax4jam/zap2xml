@@ -4,14 +4,17 @@ import { Command } from "commander";
 // Used to skip duplicate events.
 import { isDeepStrictEqual } from "node:util";
 
+/** Remove characters that are illegal in XML 1.0 even when escaped. */
+function stripIllegalXml(value: string): string {
+  return value.replace(
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu,
+    "",
+  );
+}
+
 export function escapeXml(unsafe: string): string {
-  return unsafe
-    // Characters that are illegal in XML 1.0 even when escaped
-    .replace(
-      // eslint-disable-next-line no-control-regex
-      /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu,
-      "",
-    )
+  return stripIllegalXml(unsafe)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -39,13 +42,15 @@ cli
   .option("--timespan <hours>", "Timespan in hours (1 to 360)", "72")
   .option("--pref <prefs>", "User Preferences, e.g. m,p,h")
   .option("--country <code>", "Country code", "USA")
-  .option("--postalCode <zip>", "Postal code", "30309")
+  .option("--postalCode <zip>", "Postal code (needed for over-the-air lineups)")
   .option("--userAgent <agent>", "Custom user agent string")
   .option("--timezone <zone>", "Timezone")
   .option("--outputFile <filename>", "Output file name", "xmltv.xml")
   .option("--nextpvr", "Move \"channelNo callsign\" display-name to first position")
   .option("--stationid", "Sort channels by station ID (legacy behavior)")
   .option("--sortname", "Sort channels alphabetically by call sign/name");
+// Stray arguments have always been ignored, newer commander versions reject them
+cli.allowExcessArguments();
 cli.parse(process.argv);
 const options = cli.opts() as Record<string, unknown>;
 const useNextPvr = Boolean(options["nextpvr"]) || ((process.env["NEXTPVR"] || "").toLowerCase() === "true");
@@ -241,7 +246,9 @@ export function buildProgramsXml(data: GridApiResponse): string {
       }
 
       if (event.program.seriesId && event.program.tmsId) {
-        const url = `https://tvlistings.gracenote.com//overview.html?programSeriesId=${encodeURIComponent(event.program.seriesId)}&tmsId=${encodeURIComponent(event.program.tmsId)}`;
+        // encodeURIComponent throws on the lone surrogates that this strips
+        const encode = (id: string) => encodeURIComponent(stripIllegalXml(String(id)));
+        const url = `https://tvlistings.gracenote.com//overview.html?programSeriesId=${encode(event.program.seriesId)}&tmsId=${encode(event.program.tmsId)}`;
         xml += `    <url>${escapeXml(url)}</url>\n`;
       }
 

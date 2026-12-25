@@ -41,8 +41,10 @@ The image is available for amd64 and arm64, and is rebuilt weekly for Node.js an
 * Docker: runs as uid 1000 instead of root (see [Docker](#docker) if the output folder is owned by root)
 * Docker: smaller image without npm, for amd64 and arm64, that stops immediately on `docker stop`
 * `TIMESPAN` and `SLEEP_TIME` are now validated instead of writing an empty guide or running non-stop
-* Requests time out after 60 seconds
-* Updated all dependencies. Requires Node.js 22.12 or newer
+* Requests time out after 2 minutes and are retried once, at most 4 run at the same time
+* The existing guide is kept if the API returns no channels
+* Options can also be written as `--timespan 6`, not only `--timespan=6`
+* Updated all dependencies. Requires Node.js 22.22 or newer
 
 # (2025-08-20)
 

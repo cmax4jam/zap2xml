@@ -3,7 +3,35 @@ import { getConfig } from "./config.js";
 const config = getConfig();
 
 // Without a timeout a stalled connection would hang the update loop forever.
-const REQUEST_TIMEOUT_MS = 60_000;
+// It covers the whole download, so only a few run at once to not starve each
+// other on a slow connection.
+const REQUEST_TIMEOUT_MS = 120_000;
+const MAX_ATTEMPTS = 2;
+const MAX_CONCURRENT_REQUESTS = 4;
+
+async function fetchChunk(url: string): Promise<GridApiResponse> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: {
+          "User-Agent": config.userAgent || "",
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        const errorBody = await response.text();
+        throw new Error(
+          `Failed to fetch URL ${url}: ${response.status} ${response.statusText} - ${errorBody.substring(0, 200)}...`,
+        );
+      }
+      return (await response.json()) as GridApiResponse;
+    } catch (err) {
+      const timedOut = err instanceof Error && err.name === "TimeoutError";
+      if (!timedOut || attempt >= MAX_ATTEMPTS) throw err;
+      console.warn(`Request timed out, retrying: ${url}`);
+    }
+  }
+}
 
 export interface Program {
   title: string;
@@ -86,29 +114,16 @@ export async function getTVListings(): Promise<GridApiResponse> {
 
   console.log(`Fetching ${totalHours} hours of TV listings in ${chunkHours}-hour chunks...`);
 
-  const fetchPromises: Promise<void>[] = [];
+  const tasks: Array<() => Promise<void>> = [];
 
   for (let offset = 0; offset < totalHours; offset += chunkHours) {
     const time = now + offset * 3600;
     const url = buildUrl(time, chunkHours);
 
-    console.log(`Fetching chunk ${offset / chunkHours + 1}/${Math.ceil(totalHours / chunkHours)}: ${url}`);
+    tasks.push(() => {
+      console.log(`Fetching chunk ${offset / chunkHours + 1}/${Math.ceil(totalHours / chunkHours)}: ${url}`);
 
-    const fetchPromise = fetch(url, {
-      headers: {
-        "User-Agent": config.userAgent || "",
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          const errorBody = await response.text();
-          throw new Error(
-            `Failed to fetch URL ${url}: ${response.status} ${response.statusText} - ${errorBody.substring(0, 200)}...`,
-          );
-        }
-        return response.json() as Promise<GridApiResponse>;
-      })
+      return fetchChunk(url)
       .then((chunkData: GridApiResponse) => {
         console.log(`Chunk ${offset / chunkHours + 1} returned ${chunkData.channels.length} channels`);
         for (const newChannel of chunkData.channels) {
@@ -153,12 +168,16 @@ export async function getTVListings(): Promise<GridApiResponse> {
         console.error(`Error fetching chunk ${offset / chunkHours + 1}:`, fetchError);
         throw fetchError;
       });
-
-    fetchPromises.push(fetchPromise);
+    });
   }
 
   console.log("Waiting for all chunks to complete...");
-  await Promise.all(fetchPromises);
+  const worker = async () => {
+    for (let task = tasks.shift(); task; task = tasks.shift()) {
+      await task();
+    }
+  };
+  await Promise.all(Array.from({ length: MAX_CONCURRENT_REQUESTS }, worker));
 
   console.log(`Completed fetching TV listings. Total unique channels: ${channelsMap.size}`);
   return { channels: Array.from(channelsMap.values()) };

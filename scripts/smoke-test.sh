@@ -51,8 +51,15 @@ docker exec "$NAME" sh -c '! command -v npm' >/dev/null || fail "npm is in the i
 docker stop -t 10 "$NAME" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$NAME")" = 0 ] || fail "did not stop cleanly"
 
-if docker run --rm -e SLEEP_TIME=abc "$IMAGE" >/dev/null 2>&1; then
-    fail "accepted an invalid SLEEP_TIME"
-fi
+for value in abc 0 09000; do
+    if timeout 20 docker run --rm -e SLEEP_TIME=$value "$IMAGE" >/dev/null 2>&1; then
+        fail "accepted SLEEP_TIME=$value"
+    fi
+done
+
+# Without a read-only root: default output works, the code stays protected
+docker run --rm --entrypoint sh "$IMAGE" -c \
+    'touch /app/xmltv.xml && ! touch /opt/zap2xml/dist/x 2>/dev/null && ! mv /opt/zap2xml/dist /tmp/x 2>/dev/null' \
+    || fail "unexpected permissions on /app or /opt/zap2xml"
 
 echo "OK: $IMAGE"

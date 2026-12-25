@@ -11,12 +11,14 @@ COPY tsconfig.json rollup.config.ts entrypoint.sh ./
 COPY src/ src/
 RUN npm run build
 
-# Lay out /app: the directory is writable by the runtime user (the default
-# output is /app/xmltv.xml), the code in it is owned by root.
-RUN mkdir -p /rootfs/app \
-  && cp -r dist package.json /rootfs/app/ \
-  && sed 's/\r$//' entrypoint.sh > /rootfs/app/entrypoint.sh \
-  && chmod 755 /rootfs/app/entrypoint.sh \
+# The code lives in a root-owned directory. /app is only the working directory,
+# writable by the runtime user because the default output is /app/xmltv.xml. The
+# link keeps "docker exec ... node dist/index.js" working.
+RUN mkdir -p /rootfs/app /rootfs/opt/zap2xml \
+  && cp -r dist package.json /rootfs/opt/zap2xml/ \
+  && sed 's/\r$//' entrypoint.sh > /rootfs/opt/zap2xml/entrypoint.sh \
+  && chmod 755 /rootfs/opt/zap2xml/entrypoint.sh \
+  && ln -s /opt/zap2xml/dist /rootfs/app/dist \
   && chown 1000:1000 /rootfs/app
 
 FROM node:26-alpine3.24 AS node
@@ -35,4 +37,4 @@ ENV NODE_ENV=production
 WORKDIR /app
 USER 1000:1000
 
-ENTRYPOINT ["/app/entrypoint.sh"]
+ENTRYPOINT ["/opt/zap2xml/entrypoint.sh"]

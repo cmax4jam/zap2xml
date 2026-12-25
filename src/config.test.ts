@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { processLineupId, getHeadendId, parseTimespan } from "./config.js";
+import { afterEach, describe, it, expect } from "vitest";
+import { processLineupId, getHeadendId, getOption, parseTimespan } from "./config.js";
 
 describe("processLineupId", () => {
   it("returns env LINEUP_ID if set", () => {
@@ -52,4 +52,18 @@ describe("parseTimespan", () => {
       expect(() => parseTimespan(value)).toThrow("Invalid timespan");
     },
   );
+});
+
+describe("getOption", () => {
+  const argv = process.argv;
+  afterEach(() => {
+    process.argv = argv;
+  });
+
+  it("reads both --name=value and --name value", () => {
+    process.argv = ["node", "x", "--timespan", "6", "--userAgent=a=b"];
+    expect(getOption("timespan")).toBe("6");
+    expect(getOption("userAgent")).toBe("a=b");
+    expect(getOption("country")).toBeUndefined();
+  });
 });

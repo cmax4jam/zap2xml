@@ -108,6 +108,19 @@ describe("getTVListings", () => {
     expect(mockFetch.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("should retry a timed out request once", async () => {
+    const timeout = new DOMException("timed out", "TimeoutError");
+    mockFetch.mockRejectedValueOnce(timeout).mockResolvedValueOnce({
+      ok: true,
+      json: async () => mockGridApiResponse,
+    });
+    expect((await getTVListings()).channels).toHaveLength(1);
+
+    mockFetch.mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout);
+    await expect(getTVListings()).rejects.toThrow("timed out");
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+  });
+
   it("should use a random User-Agent from the predefined list", async () => {
     const expectedUserAgents = [
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",

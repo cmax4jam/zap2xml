@@ -15,6 +15,16 @@ const validCountries = [
   "MAF", "MEX", "PAN", "PER", "TCA", "TTO", "URY", "USA", "VCT", "VEN", "VGB"
 ];
 
+/** Read "--name=value" or "--name value" from the command line. */
+export function getOption(name: string): string | undefined {
+  const flag = `--${name}`;
+  for (const [i, arg] of process.argv.entries()) {
+    if (arg === flag) return process.argv[i + 1];
+    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
+  }
+  return undefined;
+}
+
 const MAX_TIMESPAN_HOURS = 360;
 
 /**
@@ -35,12 +45,12 @@ export function parseTimespan(value: string): number {
 export function processLineupId(): string {
   const country =
     process.env["COUNTRY"] ||
-    process.argv.find((arg) => arg.startsWith("--country="))?.split("=")[1] ||
+    getOption("country") ||
     "USA";
 
   const lineupId =
     process.env["LINEUP_ID"] ||
-    process.argv.find((arg) => arg.startsWith("--lineupId="))?.split("=")[1] ||
+    getOption("lineupId") ||
     `${country}-lineupId-DEFAULT`;
 
   if (!validCountries.includes(country)) {
@@ -70,7 +80,7 @@ export function getConfig() {
 
   const country =
     process.env["COUNTRY"] ||
-    process.argv.find((arg) => arg.startsWith("--country="))?.split("=")[1] ||
+    getOption("country") ||
     "USA";
 
   if (!validCountries.includes(country)) {
@@ -83,34 +93,26 @@ export function getConfig() {
     headendId,
     timespan: parseTimespan(
       process.env["TIMESPAN"] ||
-        process.argv
-          .find((arg) => arg.startsWith("--timespan="))
-          ?.split("=")[1] ||
+        getOption("timespan") ||
         "72",
     ),
     country,
     postalCode:
       process.env["POSTAL_CODE"] ||
-      process.argv
-        .find((arg) => arg.startsWith("--postalCode="))
-        ?.split("=")[1] ||
+      getOption("postalCode") ||
       "-",
     pref:
       process.env["PREF"] ||
-      process.argv.find((arg) => arg.startsWith("--pref="))?.split("=")[1] ||
+      getOption("pref") ||
       "",
     timezone: process.env["TZ"] || "America/New_York",
     userAgent:
       process.env["USER_AGENT"] ||
-      process.argv
-        .find((arg) => arg.startsWith("--userAgent="))
-        ?.split("=")[1] ||
+      getOption("userAgent") ||
       UserAgent,
     outputFile:
       process.env["OUTPUT_FILE"] ||
-      process.argv
-        .find((arg) => arg.startsWith("--outputFile="))
-        ?.split("=")[1] ||
+      getOption("outputFile") ||
       "xmltv.xml",
   };
 }

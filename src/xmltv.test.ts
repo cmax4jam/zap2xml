@@ -303,6 +303,12 @@ describe("buildProgramsXml", () => {
     );
   });
 
+  it("should survive malformed unicode in IDs", () => {
+    const malformed = structuredClone(mockData);
+    malformed.channels[0]!.events[0]!.program.seriesId = "SH\uD8001";
+    expect(buildProgramsXml(malformed)).toContain("programSeriesId=SH1&amp;");
+  });
+
   it("should not allow markup injection from API fields", () => {
     const payload = `"/><evil a='1'>&`;
     const hostile = structuredClone(mockData);
