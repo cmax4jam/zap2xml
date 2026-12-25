@@ -2,6 +2,9 @@ import { getConfig } from "./config.js";
 
 const config = getConfig();
 
+// Without a timeout a stalled connection would hang the update loop forever.
+const REQUEST_TIMEOUT_MS = 60_000;
+
 export interface Program {
   title: string;
   id: string;
@@ -76,7 +79,7 @@ function buildUrl(time: number, timespan: number): string {
 }
 
 export async function getTVListings(): Promise<GridApiResponse> {
-  const totalHours = parseInt(config.timespan, 10);
+  const totalHours = config.timespan;
   const chunkHours = 6;
   const now = Math.floor(Date.now() / 1000);
   const channelsMap: Map<string, Channel> = new Map();
@@ -95,6 +98,7 @@ export async function getTVListings(): Promise<GridApiResponse> {
       headers: {
         "User-Agent": config.userAgent || "",
       },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
       .then(async (response) => {
         if (!response.ok) {

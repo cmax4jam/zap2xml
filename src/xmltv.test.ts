@@ -96,15 +96,19 @@ describe("buildXmltv", () => {
     const result = buildXmltv(mockData);
     expect(result).toContain("<new />");
     expect(result).toContain('<audio type="stereo" />');
-    expect(result).toContain('<audio type="cc" />');
+    expect(result).toContain('<subtitles type="teletext" />');
   });
 
   it("should include episode information", () => {
     const result = buildXmltv(mockData);
-    expect(result).toContain('<episode-num system="season">5</episode-num>');
-    expect(result).toContain('<episode-num system="episode">217</episode-num>');
     expect(result).toContain(
-      '<episode-num system="series">SH05918266</episode-num>',
+      '<episode-num system="dd_progid">EP05918266.0025</episode-num>',
+    );
+    expect(result).toContain(
+      '<episode-num system="onscreen">S05E217</episode-num>',
+    );
+    expect(result).toContain(
+      '<episode-num system="xmltv_ns">4.216.</episode-num>',
     );
   });
 
@@ -174,7 +178,10 @@ describe("buildXmltv", () => {
     expect(result).not.toContain("<desc>");
     expect(result).not.toContain("<rating>");
     expect(result).not.toContain("<category>");
-    expect(result).not.toContain("<episode-num");
+    // Falls back to an air-date based xmltv_ns number only
+    expect(result.match(/<episode-num[^>]*>[^<]*/g)).toEqual([
+      '<episode-num system="xmltv_ns">2024.0717.',
+    ]);
     expect(result).not.toContain("<icon");
   });
 });
@@ -200,6 +207,13 @@ describe("escapeXml", () => {
 
   it("should handle empty string", () => {
     expect(escapeXml("")).toBe("");
+  });
+
+  it("should strip characters that are illegal in XML 1.0", () => {
+    expect(escapeXml("a\u0000b\u0008c\u001Fd\uFFFFe\uD800f")).toBe("abcdef");
+    expect(escapeXml("tab\tnew\nline \u{1F4FA} é")).toBe(
+      "tab\tnew\nline \u{1F4FA} é",
+    );
   });
 });
 
@@ -230,7 +244,7 @@ describe("buildChannelsXml", () => {
     );
     expect(result).toContain("<display-name>4.1</display-name>");
     expect(result).toContain(
-      '<icon src="https://zap2it.tmsimg.com/h3/NowShowing/19629/s28708_ll_h15_ac.png?w=55" />',
+      '<icon src="https://emby.tmsimg.com/h3/NowShowing/19629/s28708_ll_h15_ac.png" />',
     );
   });
 
@@ -274,15 +288,34 @@ describe("buildProgramsXml", () => {
     );
     expect(result).toContain("<new />");
     expect(result).toContain('<audio type="stereo" />');
-    expect(result).toContain('<audio type="cc" />');
-    expect(result).toContain('<episode-num system="season">5</episode-num>');
-    expect(result).toContain('<episode-num system="episode">217</episode-num>');
+    expect(result).toContain('<subtitles type="teletext" />');
     expect(result).toContain(
-      '<episode-num system="series">SH05918266</episode-num>',
+      '<episode-num system="dd_progid">EP05918266.0025</episode-num>',
     );
     expect(result).toContain(
-      '<icon src="https://zap2it.tmsimg.com/assets/p30687311_b_v13_aa.jpg" />',
+      '<episode-num system="onscreen">S05E217</episode-num>',
     );
+    expect(result).toContain(
+      '<episode-num system="xmltv_ns">4.216.</episode-num>',
+    );
+    expect(result).toContain(
+      '<icon src="https://emby.tmsimg.com/assets/p30687311_b_v13_aa.jpg" />',
+    );
+  });
+
+  it("should not allow markup injection from API fields", () => {
+    const payload = `"/><evil a='1'>&`;
+    const hostile = structuredClone(mockData);
+    const event = hostile.channels[0]!.events[0]!;
+    event.flag = [];
+    event.program.seriesId = payload;
+    event.program.tmsId = payload;
+    event.program.originalAirDate = payload;
+
+    const result = buildProgramsXml(hostile);
+    expect(result).toContain("<url>");
+    expect(result).toContain("<previously-shown start=");
+    expect(result).not.toContain("<evil");
   });
 
   it("should handle programmes without optional fields", () => {
@@ -337,7 +370,10 @@ describe("buildProgramsXml", () => {
     expect(result).not.toContain("<desc>");
     expect(result).not.toContain("<rating>");
     expect(result).not.toContain("<category>");
-    expect(result).not.toContain("<episode-num");
+    // Falls back to an air-date based xmltv_ns number only
+    expect(result.match(/<episode-num[^>]*>[^<]*/g)).toEqual([
+      '<episode-num system="xmltv_ns">2024.0717.',
+    ]);
     expect(result).not.toContain("<icon");
   });
 });

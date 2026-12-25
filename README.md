@@ -8,7 +8,41 @@ I also *somewhat* maintain a version of the original in the [historical-perl bra
 
 ### Need help? [Finding a lineup](https://github.com/jesmannstl/zap2xml/wiki/Finding-a-Lineup-ID) or for [Dish and DirecTV lineups](https://github.com/jesmannstl/zap2xml/wiki/US-Dish-Directv-Lineups).  Other help? Drop a line in the [Discussions](https://github.com/jesmannstl/zap2xml/discussions)
 
+# Docker
+
+```yaml
+services:
+  zap2xml:
+    image: ghcr.io/cmax4jam/zap2xml:latest
+    container_name: zap2xml
+    restart: unless-stopped
+    environment:
+      LINEUP_ID: USA-lineupId-DEFAULT
+      POSTAL_CODE: "30309"
+      TIMESPAN: "72" # hours, 1 to 360
+      SLEEP_TIME: "21600" # seconds between updates, 60 or more
+      OUTPUT_FILE: /xmltv/xmltv.xml
+    volumes:
+      - ./xmltv:/xmltv
+    # Optional hardening, nothing in the container needs more than this
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+```
+
+The container runs as uid 1000, not root. The output folder must be writable by that user (`sudo chown -R 1000:1000 ./xmltv`), or set `user: "UID:GID"` to the owner of the folder.
+
+The image is available for amd64 and arm64, and is rebuilt weekly for Node.js and Alpine security updates.
+
 # Recent updates
+
+# (2026-12-25)
+
+* Docker: runs as uid 1000 instead of root (see [Docker](#docker) if the output folder is owned by root)
+* Docker: smaller image without npm, for amd64 and arm64, that stops immediately on `docker stop`
+* `TIMESPAN` and `SLEEP_TIME` are now validated instead of writing an empty guide or running non-stop
+* Requests time out after 60 seconds
+* Updated all dependencies. Requires Node.js 22.12 or newer
 
 # (2025-08-20)
 

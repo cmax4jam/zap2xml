@@ -13,7 +13,7 @@ Usage: node dist/index.js [options]
 Options:
 --help           Show this help message
 --lineupId=ID    Lineup ID (default: USA-lineupId-DEFAULT)
---timespan=NUM   Timespan in hours (up to 360 = 15 days, default: 6)
+--timespan=NUM   Timespan in hours (1 to 360 = 15 days, default: 72)
 --pref=LIST      User preferences, comma separated. Can be m, p, and h (default: empty)'
 --country=CON    Country code (default: USA)
 --postalCode=ZIP Postal code (default: 30309)
@@ -43,6 +43,13 @@ async function main() {
     console.log("XMLTV file created successfully!");
   } catch (err) {
     console.error("Error fetching or building XMLTV:", err);
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EACCES" || code === "EPERM" || code === "EROFS") {
+      console.error(
+        `Cannot write ${config.outputFile} as uid ${process.getuid?.()}. ` +
+          "Make the output directory writable by that uid, or run the container with --user.",
+      );
+    }
     process.exit(1);
   }
 }

@@ -5,38 +5,54 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build-docker:
     name: Build Docker
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Build service
-        run: docker build .
+      - name: Build image
+        run: docker build --pull -t zap2xml:test .
+
+      - name: Smoke test
+        run: scripts/smoke-test.sh zap2xml:test
 
   build-lint-test:
     name: Build and Lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version-file: package.json
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
+
+      - name: Audit shipped dependencies
+        run: npm audit --omit=dev
 
       - name: Build
         run: npm run build
 
       - name: Lint
         run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:run
 
       - name: Integration tests
         run: |

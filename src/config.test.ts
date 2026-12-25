@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { processLineupId, getHeadendId } from "./config.js";
+import { processLineupId, getHeadendId, parseTimespan } from "./config.js";
 
 describe("processLineupId", () => {
   it("returns env LINEUP_ID if set", () => {
@@ -37,4 +37,19 @@ describe("getHeadendId", () => {
     expect(getHeadendId("INVALID")).toBe("lineup");
     expect(getHeadendId("")).toBe("lineup");
   });
+});
+
+describe("parseTimespan", () => {
+  it("accepts 1 to 360 hours", () => {
+    expect(parseTimespan("1")).toBe(1);
+    expect(parseTimespan("72")).toBe(72);
+    expect(parseTimespan("360")).toBe(360);
+  });
+
+  it.each(["", "abc", "0", "-6", "6h", "1.5", "361", "1e9"])(
+    "rejects %j",
+    (value) => {
+      expect(() => parseTimespan(value)).toThrow("Invalid timespan");
+    },
+  );
 });

@@ -1,7 +1,8 @@
 {
   "compilerOptions": {
+    "rootDir": "${configDir}/src",
     "outDir": "${configDir}/dist",
-    "module": "node18",
+    "module": "nodenext",
     "moduleDetection": "force",
     "target": "esnext",
     "lib": [
@@ -9,6 +10,7 @@
       "DOM.Iterable",
       "ES2022", // Node.js 18
     ],
+    "types": ["node"],
     "resolveJsonModule": false, // ESM doesn't yet support JSON modules.
     "jsx": "react",
     "declaration": true,

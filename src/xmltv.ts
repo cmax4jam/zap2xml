@@ -1,11 +1,17 @@
-import type { GridApiResponse } from "./tvlistings.js";
+import type { Channel, GridApiResponse } from "./tvlistings.js";
 import { Command } from "commander";
 
-// TF 10/2025 Add node.js module needed for helper function.
-import assert from "assert";
+// Used to skip duplicate events.
+import { isDeepStrictEqual } from "node:util";
 
 export function escapeXml(unsafe: string): string {
   return unsafe
+    // Characters that are illegal in XML 1.0 even when escaped
+    .replace(
+      // eslint-disable-next-line no-control-regex
+      /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu,
+      "",
+    )
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -30,7 +36,7 @@ cli
   .option("--appendAsterisk", "Append * to titles with <new /> or <live />")
   .option("--mediaportal", "Prioritize xmltv_ns episode-num tags")
   .option("--lineupId <lineupId>", "Lineup ID")
-  .option("--timespan <hours>", "Timespan in hours (up to 360)", "6")
+  .option("--timespan <hours>", "Timespan in hours (1 to 360)", "72")
   .option("--pref <prefs>", "User Preferences, e.g. m,p,h")
   .option("--country <code>", "Country code", "USA")
   .option("--postalCode <zip>", "Postal code", "30309")
@@ -41,7 +47,7 @@ cli
   .option("--stationid", "Sort channels by station ID (legacy behavior)")
   .option("--sortname", "Sort channels alphabetically by call sign/name");
 cli.parse(process.argv);
-const options = cli.opts() as { [key: string]: any };
+const options = cli.opts() as Record<string, unknown>;
 const useNextPvr = Boolean(options["nextpvr"]) || ((process.env["NEXTPVR"] || "").toLowerCase() === "true");
 const useStationId = Boolean(options["stationid"]) || ((process.env["STATIONID"] || "").toLowerCase() === "true");
 const useSortName = Boolean(options["sortname"]) || ((process.env["SORTNAME"] || "").toLowerCase() === "true");
@@ -53,7 +59,7 @@ function parseChannelNo(no: string | null | undefined): number[] {
 }
 
 // Shared comparator honoring --sortname, --stationid, else numeric channelNo
-function channelComparator(a: any, b: any): number {
+function channelComparator(a: Channel, b: Channel): number {
   if (useSortName) {
     const aName = (a.callSign || a.affiliateName || "").toString();
     const bName = (b.callSign || b.affiliateName || "").toString();
@@ -92,18 +98,6 @@ function toDdProgid(rawId: string | undefined | null): string | null {
   if (!rawId) return null;
   const m = rawId.match(/^(.{2}\d{8})(\d{4})$/);
   return m ? `${m[1]}.${m[2]}` : null;
-}
-
-// TF 10/2025 Impement an internal deepStrictEqual function to compare to objects.
-// Helper to compare two objects.
-
-function isIdentical(obj1: any, obj2: any): boolean {
-  try {
-    assert.deepStrictEqual(obj1,obj2);
-  } catch(error) {
-    return false
-  }
-return true
 }
 
 export function buildChannelsXml(data: GridApiResponse): string {
@@ -178,11 +172,11 @@ export function buildProgramsXml(data: GridApiResponse): string {
 
     //for (const event of sortedEvents) {
     for (let i=0; i<sortedEvents.length; i++) {
-      let event = sortedEvents[i]!;
+      const event = sortedEvents[i]!;
 
       if (i>0) {
-        let pevent = sortedEvents[(i-1)]!;
-        if (isIdentical(event, pevent)) {
+        const pevent = sortedEvents[(i-1)]!;
+        if (isDeepStrictEqual(event, pevent)) {
           continue
         }
       }
@@ -246,9 +240,9 @@ export function buildProgramsXml(data: GridApiResponse): string {
         xml += `    <icon src="${escapeXml(src)}" />\n`;
       }
 
-      if (event.program.seriesId && (event.program as any).tmsId) {
-        const encodedUrl = `https://tvlistings.gracenote.com//overview.html?programSeriesId=${event.program.seriesId}&amp;tmsId=${(event.program as any).tmsId}`;
-        xml += `    <url>${encodedUrl}</url>\n`;
+      if (event.program.seriesId && event.program.tmsId) {
+        const url = `https://tvlistings.gracenote.com//overview.html?programSeriesId=${encodeURIComponent(event.program.seriesId)}&tmsId=${encodeURIComponent(event.program.tmsId)}`;
+        xml += `    <url>${escapeXml(url)}</url>\n`;
       }
 
       const skipXmltvNs = genreSet.has("movie") || genreSet.has("sports");
@@ -340,7 +334,7 @@ export function buildProgramsXml(data: GridApiResponse): string {
         xml += `    <previously-shown`;
         if (event.program.originalAirDate) {
           const date = convOAD(event.program.originalAirDate);
-          xml += ` start="${date}000000"`;
+          xml += ` start="${escapeXml(date)}000000"`;
         }
         xml += ` />\n`;
       }

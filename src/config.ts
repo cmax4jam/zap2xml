@@ -15,6 +15,23 @@ const validCountries = [
   "MAF", "MEX", "PAN", "PER", "TCA", "TTO", "URY", "USA", "VCT", "VEN", "VGB"
 ];
 
+const MAX_TIMESPAN_HOURS = 360;
+
+/**
+ * Validate the requested timespan. An invalid value used to produce zero
+ * requests (overwriting the guide with an empty file) and a huge one an
+ * unbounded number of concurrent requests.
+ */
+export function parseTimespan(value: string): number {
+  const hours = /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+  if (!(hours >= 1 && hours <= MAX_TIMESPAN_HOURS)) {
+    throw new Error(
+      `Invalid timespan: "${value}" (expected 1-${MAX_TIMESPAN_HOURS} hours)`,
+    );
+  }
+  return hours;
+}
+
 export function processLineupId(): string {
   const country =
     process.env["COUNTRY"] ||
@@ -64,12 +81,13 @@ export function getConfig() {
     baseUrl: "https://tvlistings.gracenote.com/api/grid",
     lineupId,
     headendId,
-    timespan:
+    timespan: parseTimespan(
       process.env["TIMESPAN"] ||
-      process.argv
-        .find((arg) => arg.startsWith("--timespan="))
-        ?.split("=")[1] ||
-      "72",
+        process.argv
+          .find((arg) => arg.startsWith("--timespan="))
+          ?.split("=")[1] ||
+        "72",
+    ),
     country,
     postalCode:
       process.env["POSTAL_CODE"] ||
@@ -81,7 +99,7 @@ export function getConfig() {
       process.env["PREF"] ||
       process.argv.find((arg) => arg.startsWith("--pref="))?.split("=")[1] ||
       "",
-    timezone: process.env.TZ || "America/New_York",
+    timezone: process.env["TZ"] || "America/New_York",
     userAgent:
       process.env["USER_AGENT"] ||
       process.argv

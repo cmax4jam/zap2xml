@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GridApiResponse } from "./tvlistings.js";
 import { getTVListings } from "./tvlistings.js";
 
+// Config is read at import time; 6 hours is exactly one request.
+vi.hoisted(() => {
+  process.env["TIMESPAN"] = "6";
+});
+
 // Mock fetch globally
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
@@ -69,7 +74,10 @@ describe("getTVListings", () => {
 
     const result = await getTVListings();
 
-    expect(result).toEqual(mockGridApiResponse);
+    // "filter-news" is merged into the programme's genres
+    const expected = structuredClone(mockGridApiResponse);
+    expected.channels[0]!.events[0]!.program.genres = ["news"];
+    expect(result).toEqual(expected);
     expect(result.channels).toHaveLength(1);
     expect(result.channels[0].callSign).toBe("KOMODT");
   });
@@ -87,6 +95,17 @@ describe("getTVListings", () => {
     expect(headers["User-Agent"]).toBeDefined();
     expect(typeof headers["User-Agent"]).toBe("string");
     expect(headers["User-Agent"].length).toBeGreaterThan(0);
+  });
+
+  it("should set a timeout on requests", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => mockGridApiResponse,
+    });
+
+    await getTVListings();
+
+    expect(mockFetch.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
   });
 
   it("should use a random User-Agent from the predefined list", async () => {
@@ -117,10 +136,11 @@ describe("getTVListings", () => {
       ok: false,
       status: 404,
       statusText: "Not Found",
+      text: async () => "error body",
     });
 
     await expect(getTVListings()).rejects.toThrow(
-      "Failed to fetch: 404 Not Found",
+      /Failed to fetch URL .*: 404 Not Found - error body/,
     );
   });
 
@@ -129,10 +149,11 @@ describe("getTVListings", () => {
       ok: false,
       status: 500,
       statusText: "Internal Server Error",
+      text: async () => "error body",
     });
 
     await expect(getTVListings()).rejects.toThrow(
-      "Failed to fetch: 500 Internal Server Error",
+      /Failed to fetch URL .*: 500 Internal Server Error - error body/,
     );
   });
 
@@ -141,10 +162,11 @@ describe("getTVListings", () => {
       ok: false,
       status: 301,
       statusText: "Moved Permanently",
+      text: async () => "error body",
     });
 
     await expect(getTVListings()).rejects.toThrow(
-      "Failed to fetch: 301 Moved Permanently",
+      /Failed to fetch URL .*: 301 Moved Permanently - error body/,
     );
   });
 
